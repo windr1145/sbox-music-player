@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music Player</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f14;color:#e8eef6;font-family:system-ui,sans-serif;overflow:hidden}
+  #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;box-sizing:border-box}
+  audio{width:min(760px,92%);outline:none}
+  #meta{font-size:13px;color:#8fa3b8;text-align:center;word-break:break-all;max-width:92%}
+  #err{color:#ff7b72;font-size:13px;text-align:center;max-width:92%}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <audio id="a" controls autoplay preload="auto"></audio>
+  <div id="meta"></div>
+  <div id="err"></div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var url = q.get('u') || q.get('url') || '';
+  var vol = parseFloat(q.get('v') || '0.7');
+  if (isNaN(vol)) vol = 0.7;
+  vol = Math.max(0, Math.min(1, vol));
+
+  var a = document.getElementById('a');
+  var meta = document.getElementById('meta');
+  var err = document.getElementById('err');
+
+  if (!url) { err.textContent = 'missing ?u= audio url'; return; }
+
+  a.volume = vol;
+  a.muted = false;
+  a.src = url;
+  meta.textContent = url;
+
+  a.addEventListener('error', function () {
+    err.textContent = 'cannot play: not decodable audio, or the host blocks the request';
+  });
+
+  function tryPlay() {
+    var p = a.play();
+    if (p && p.catch) {
+      p.catch(function (e) {
+        err.textContent = 'autoplay blocked: ' + e.name + ' (use the controls below)';
+        setTimeout(tryPlay, 1500);
+      });
+    }
+  }
+  tryPlay();
+
+  window.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase();
+    if (k === 'arrowup') { a.volume = Math.min(1, a.volume + 0.05); e.preventDefault(); }
+    if (k === 'arrowdown') { a.volume = Math.max(0, a.volume - 0.05); e.preventDefault(); }
+    if (k === ' ') { if (a.paused) { a.play(); } else { a.pause(); } e.preventDefault(); }
+    meta.textContent = url + '  volume ' + Math.round(a.volume * 100) + '%';
+  });
+  window.addEventListener('wheel', function (e) {
+    a.volume = Math.max(0, Math.min(1, a.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
+    meta.textContent = url + '  volume ' + Math.round(a.volume * 100) + '%';
+    e.preventDefault();
+  }, { passive: false });
+})();
+</script>
+</body>
+</html>
