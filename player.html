@@ -7,14 +7,14 @@
 <style>
   html,body{margin:0;height:100%;background:#0b0f14;color:#e8eef6;font-family:system-ui,sans-serif;overflow:hidden}
   #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;box-sizing:border-box}
-  audio{width:min(760px,92%);outline:none}
+  audio{width:min(760px,92%)}
   #meta{font-size:13px;color:#8fa3b8;text-align:center;word-break:break-all;max-width:92%}
-  #err{color:#ff7b72;font-size:13px;text-align:center;max-width:92%}
+  #err{color:#ff7b72;font-size:13px;text-align:center}
 </style>
 </head>
 <body>
 <div id="wrap">
-  <audio id="a" controls autoplay preload="auto"></audio>
+  <audio id="a" controls autoplay muted preload="auto"></audio>
   <div id="meta"></div>
   <div id="err"></div>
 </div>
@@ -29,61 +29,41 @@
   var a = document.getElementById('a');
   var meta = document.getElementById('meta');
   var err = document.getElementById('err');
-  var tries = 0;
-  var state = 'init';
 
   if (!url) { err.textContent = 'missing ?u= audio url'; return; }
 
   a.volume = vol;
+  a.muted = true;
   a.src = url;
-  meta.textContent = url;
+  meta.textContent = 'loading ' + url;
 
+  a.addEventListener('playing', function () {
+    a.muted = false;
+    meta.textContent = 'playing  -  ' + url + '  -  vol ' + Math.round(a.volume * 100) + '%';
+  });
   a.addEventListener('error', function () {
     err.textContent = 'cannot play: not decodable audio, or the host blocks the request';
   });
-  a.addEventListener('playing', function () { state = 'playing'; show(); });
+  a.addEventListener('canplay', function () {
+    if (a.paused) {
+      a.play().catch(function (e) {
+        meta.textContent = 'policy=' + e.name + '  -  ' + url;
+      });
+    }
+  });
 
-  function show(extra) {
-    meta.textContent = (extra ? extra + '  -  ' : '') + state + '  -  ' + url + '  -  vol ' + Math.round(a.volume * 100) + '%';
-  }
-
-  function tryPlay() {
-    if (!a.paused) { a.muted = false; state = 'playing'; show(); return; }
-    a.muted = true;
-    var p = a.play();
-    if (!p) { a.muted = false; return; }
-    p.then(function () {
-      a.muted = false;
-      state = 'playing';
-      err.textContent = '';
-      show();
-    }).catch(function (e) {
-      tries++;
-      state = 'blocked(' + e.name + ')';
-      show();
-      if (tries > 60) { err.textContent = 'autoplay blocked: ' + e.name; return; }
-      setTimeout(tryPlay, 700);
-    });
-  }
-  tryPlay();
-
+  // host forwards keys/wheel; use them as a fallback trigger and for volume
   function kick(what) {
     a.muted = false;
-    if (a.paused) {
-      var p = a.play();
-      if (p && p.catch) p.catch(function () {});
-    }
-    show(what);
+    if (a.paused) { a.play().catch(function () {}); }
+    meta.textContent = what + '  -  ' + url + '  -  vol ' + Math.round(a.volume * 100) + '%';
   }
-
   window.addEventListener('keydown', function (e) {
     var k = (e.key || '').toLowerCase();
     if (k === 'arrowup') { a.volume = Math.min(1, a.volume + 0.05); e.preventDefault(); }
     if (k === 'arrowdown') { a.volume = Math.max(0, a.volume - 0.05); e.preventDefault(); }
-    if (k === ' ') { if (a.paused) { kick('space'); } else { a.pause(); } e.preventDefault(); return; }
     kick('key:' + (e.key || '?'));
   });
-
   window.addEventListener('wheel', function (e) {
     a.volume = Math.max(0, Math.min(1, a.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
     kick('wheel');
