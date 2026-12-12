@@ -29,11 +29,11 @@
   var a = document.getElementById('a');
   var meta = document.getElementById('meta');
   var err = document.getElementById('err');
+  var tries = 0;
 
   if (!url) { err.textContent = 'missing ?u= audio url'; return; }
 
   a.volume = vol;
-  a.muted = false;
   a.src = url;
   meta.textContent = url;
 
@@ -41,14 +41,24 @@
     err.textContent = 'cannot play: not decodable audio, or the host blocks the request';
   });
 
+  // Browsers only allow muted autoplay. Start muted, then unmute right after
+  // playback begins, so CEF web panels in s&box also produce sound.
   function tryPlay() {
+    if (!a.paused) { a.muted = false; return; }
+    a.muted = true;
     var p = a.play();
-    if (p && p.catch) {
-      p.catch(function (e) {
-        err.textContent = 'autoplay blocked: ' + e.name + ' (use the controls below)';
-        setTimeout(tryPlay, 1500);
-      });
-    }
+    if (!p) { a.muted = false; return; }
+    p.then(function () {
+      a.muted = false;
+      err.textContent = '';
+    }).catch(function (e) {
+      tries++;
+      if (tries > 40) {
+        err.textContent = 'autoplay blocked: ' + e.name;
+        return;
+      }
+      setTimeout(tryPlay, 700);
+    });
   }
   tryPlay();
 
@@ -56,14 +66,13 @@
     var k = (e.key || '').toLowerCase();
     if (k === 'arrowup') { a.volume = Math.min(1, a.volume + 0.05); e.preventDefault(); }
     if (k === 'arrowdown') { a.volume = Math.max(0, a.volume - 0.05); e.preventDefault(); }
-    if (k === ' ') { if (a.paused) { a.play(); } else { a.pause(); } e.preventDefault(); }
+    if (k === ' ') { if (a.paused) { tryPlay(); } else { a.pause(); } e.preventDefault(); }
     meta.textContent = url + '  volume ' + Math.round(a.volume * 100) + '%';
   });
   window.addEventListener('wheel', function (e) {
     a.volume = Math.max(0, Math.min(1, a.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
     meta.textContent = url + '  volume ' + Math.round(a.volume * 100) + '%';
-    e.preventDefault();
-  }, { passive: false });
+  }, { passive: true });
 })();
 </script>
 </body>
