@@ -93,7 +93,19 @@
   });
 
   window.addEventListener('wheel', function (e) {
-    a.volume = Math.max(0, Math.min(1, a.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
+    var code = Math.round(e.deltaY);
+    if (code > 100000) {
+      var op = Math.floor(code / 100000);
+      var val = code % 100000;
+      if (op === 1) { a.volume = Math.max(0, Math.min(1, val / 100)); }
+      else if (op === 2) { a.muted = val > 0; }
+      else if (op === 3) { if (val > 0) { a.pause(); } else { kick(); } }
+      else if (op === 4) { a.loop = val > 0; }
+      show('op' + op);
+      return;
+    }
+    a.volume = Math.max(0, Math.min(1, a.volume + (code < 0 ? 0.05 : -0.05)));
+    show('wheel');
   }, { passive: true });
 })();
 </script>
