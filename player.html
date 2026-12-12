@@ -6,10 +6,10 @@
 <title>Music Player</title>
 <style>
   html,body{margin:0;height:100%;background:#0b0f14;color:#e8eef6;font-family:system-ui,sans-serif;overflow:hidden}
-  #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;box-sizing:border-box}
-  audio{width:min(760px,92%)}
-  #meta{font-size:13px;color:#8fa3b8;text-align:center;word-break:break-all;max-width:92%}
-  #err{color:#ff7b72;font-size:13px;text-align:center}
+  #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;box-sizing:border-box}
+  audio{width:100%}
+  #meta{font-size:12px;color:#8fa3b8;text-align:center;word-break:break-all}
+  #err{color:#ff7b72;font-size:12px;text-align:center}
 </style>
 </head>
 <body>
@@ -21,52 +21,79 @@
 <script>
 (function () {
   var q = new URLSearchParams(location.search);
-  var url = q.get('u') || q.get('url') || '';
+  var url = q.get('u') || '';
   var vol = parseFloat(q.get('v') || '0.7');
   if (isNaN(vol)) vol = 0.7;
-  vol = Math.max(0, Math.min(1, vol));
 
   var a = document.getElementById('a');
   var meta = document.getElementById('meta');
   var err = document.getElementById('err');
+  var tries = 0;
+  var state = 'init';
 
   if (!url) { err.textContent = 'missing ?u= audio url'; return; }
 
-  a.volume = vol;
-  a.muted = true;
+  a.volume = Math.max(0, Math.min(1, vol));
   a.src = url;
-  meta.textContent = 'loading ' + url;
+  show('load');
 
-  a.addEventListener('playing', function () {
-    a.muted = false;
-    meta.textContent = 'playing  -  ' + url + '  -  vol ' + Math.round(a.volume * 100) + '%';
-  });
-  a.addEventListener('error', function () {
-    err.textContent = 'cannot play: not decodable audio, or the host blocks the request';
-  });
-  a.addEventListener('canplay', function () {
-    if (a.paused) {
-      a.play().catch(function (e) {
-        meta.textContent = 'policy=' + e.name + '  -  ' + url;
-      });
-    }
-  });
-
-  // host forwards keys/wheel; use them as a fallback trigger and for volume
-  function kick(what) {
-    a.muted = false;
-    if (a.paused) { a.play().catch(function () {}); }
-    meta.textContent = what + '  -  ' + url + '  -  vol ' + Math.round(a.volume * 100) + '%';
+  function show(what) {
+    meta.textContent = (what ? what + ' - ' : '') + state + ' - vol ' + Math.round(a.volume * 100) + '%' + (a.paused ? ' - paused' : '');
   }
+
+  a.addEventListener('playing', function () { state = 'playing'; show(); });
+  a.addEventListener('error', function () { err.textContent = 'cannot play this url'; });
+  a.addEventListener('pause', function () { show(); });
+  a.addEventListener('volumechange', function () { show(); });
+
+  function tryPlay() {
+    if (!a.paused) { a.muted = false; state = 'playing'; show(); return; }
+    a.muted = true;
+    var p = a.play();
+    if (!p) return;
+    p.then(function () { a.muted = false; state = 'playing'; err.textContent = ''; show(); })
+     .catch(function (e) {
+        tries++;
+        state = 'blocked(' + e.name + ')';
+        show();
+        if (tries <= 40) setTimeout(tryPlay, 700);
+     });
+  }
+  tryPlay();
+
+  function kick() {
+    a.muted = false;
+    if (a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () {}); }
+  }
+
+  var buf = '';
+  function applyCommand(cmd) {
+    cmd = cmd.replace(/~/g, '');
+    var parts = cmd.split(/[;,]/);
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].split('=');
+      if (kv.length !== 2) continue;
+      var key = kv[0];
+      var val = parseFloat(kv[1]);
+      if (isNaN(val)) continue;
+      if (key === 'v') { a.volume = Math.max(0, Math.min(1, val / 100)); }
+      if (key === 'm') { a.muted = val > 0; }
+      if (key === 'p') { if (val > 0) { a.pause(); } else { kick(); } }
+      if (key === 'l') { a.loop = val > 0; }
+    }
+    show('cmd');
+  }
+
   window.addEventListener('keydown', function (e) {
-    var k = (e.key || '').toLowerCase();
-    if (k === 'arrowup') { a.volume = Math.min(1, a.volume + 0.05); e.preventDefault(); }
-    if (k === 'arrowdown') { a.volume = Math.max(0, a.volume - 0.05); e.preventDefault(); }
-    kick('key:' + (e.key || '?'));
+    var k = e.key;
+    if (!k || k.length !== 1) return;
+    buf += k;
+    if (buf.length > 64) buf = buf.slice(-64);
+    if (k === ';') { applyCommand(buf); buf = ''; }
   });
+
   window.addEventListener('wheel', function (e) {
     a.volume = Math.max(0, Math.min(1, a.volume + (e.deltaY < 0 ? 0.05 : -0.05)));
-    kick('wheel');
   }, { passive: true });
 })();
 </script>
