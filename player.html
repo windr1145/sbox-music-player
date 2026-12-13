@@ -7,8 +7,7 @@
 <style>
   html,body{margin:0;height:100%;background:#0b0f14;color:#e8eef6;font-family:system-ui,sans-serif;overflow:hidden}
   #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;box-sizing:border-box}
-  #local{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb0c4;width:100%}
-  #file{flex:1;font-size:12px;color:#cfd8e3}
+  #hint{font-size:12px;color:#9fb0c4;text-align:center;width:100%}
   audio{width:100%}
   #meta{font-size:12px;color:#8fa3b8;text-align:center;word-break:break-all}
   #err{color:#ff7b72;font-size:12px;text-align:center}
@@ -16,10 +15,7 @@
 </head>
 <body>
 <div id="wrap">
-  <div id="local">
-    <label for="file">本地文件</label>
-    <input id="file" type="file" accept="audio/*,video/*">
-  </div>
+  <div id="hint">如果上方控制项没反应请在此手动控制</div>
   <audio id="a" controls autoplay muted preload="auto"></audio>
   <div id="meta"></div>
   <div id="err"></div>
@@ -30,44 +26,46 @@
   var url = q.get('u') || '';
   var vol = parseFloat(q.get('v') || '0.7');
   if (isNaN(vol)) vol = 0.7;
+
   var a = document.getElementById('a');
   var meta = document.getElementById('meta');
   var err = document.getElementById('err');
   var tries = 0;
   var state = 'init';
+
   a.volume = Math.max(0, Math.min(1, vol));
-  if (url) { a.src = url; show('load'); } else { err.textContent = '没有链接：可以在上面选择本地音频文件'; }
+  if (url) { a.src = url; show('load'); }
+  else { err.textContent = '没有链接：请在上方输入音频直链后点播放'; }
+
   function show(what) {
     meta.textContent = (what ? what + ' - ' : '') + state + ' - vol ' + Math.round(a.volume * 100) + '%' + (a.paused ? ' - paused' : '');
   }
+
   a.addEventListener('playing', function () { state = 'playing'; show(); });
   a.addEventListener('error', function () { err.textContent = 'cannot play this url'; });
   a.addEventListener('pause', function () { show(); });
   a.addEventListener('volumechange', function () { show(); });
+
   function tryPlay() {
     if (!a.paused) { a.muted = false; state = 'playing'; show(); return; }
     a.muted = true;
     var p = a.play();
     if (!p) return;
     p.then(function () { a.muted = false; state = 'playing'; err.textContent = ''; show(); })
-     .catch(function (e) { tries++; state = 'blocked(' + e.name + ')'; show(); if (tries <= 40) setTimeout(tryPlay, 700); });
+     .catch(function (e) {
+        tries++;
+        state = 'blocked(' + e.name + ')';
+        show();
+        if (tries <= 40) setTimeout(tryPlay, 700);
+     });
   }
   if (url) tryPlay();
-  var fileInput = document.getElementById('file');
-  fileInput.addEventListener('change', function () {
-    var f = fileInput.files && fileInput.files[0];
-    if (!f) return;
-    state = 'local:' + f.name;
-    a.muted = false;
-    a.src = URL.createObjectURL(f);
-    var p = a.play();
-    if (p && p.catch) p.catch(function (e) { state = 'blocked(' + e.name + ')'; show('local'); });
-    show('local');
-  });
+
   function kick() {
     a.muted = false;
     if (a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () {}); }
   }
+
   var buf = '';
   function applyCommand(cmd) {
     cmd = cmd.replace(/~/g, '');
@@ -85,6 +83,7 @@
     }
     show('cmd');
   }
+
   window.addEventListener('keydown', function (e) {
     var k = e.key;
     if (!k || k.length !== 1) return;
@@ -92,6 +91,7 @@
     if (buf.length > 64) buf = buf.slice(-64);
     if (k === ';') { applyCommand(buf); buf = ''; }
   });
+
   window.addEventListener('wheel', function (e) {
     var code = Math.round(e.deltaY);
     if (code > 100000) {
